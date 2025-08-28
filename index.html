@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parcial Fausto Zaccanti</title>
+   
+</head>
+
+<body>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Album ID</th>
+                <th>Title</th>
+                <th>URL</th>
+                <th>Thumbnail URL</th>
+                <th></th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+        <tfoot>
+            <tr>
+                <td></td>
+                <td><input id="albumId" placeholder="Album ID"></td>
+                <td><input id="title" placeholder="Title"></td>
+                <td><input id="url" placeholder="Full URL"></td>
+                <td><input id="thumbnailUrl" placeholder="Thumbnail URL"></td>
+                <td><button onclick="savePhoto()">ADD</button></td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <script>
+        const api = 'https://jsonplaceholder.typicode.com/photos';
+
+        window.onload = function () {
+            loadPhotos();
+        };
+
+        //promesas
+
+        function getPhotos() {
+            return new Promise(function (resolve, reject) {
+                const request = new XMLHttpRequest();
+                request.open('GET', api);
+                request.responseType = 'json';
+                request.onload = function () {
+                    if (request.status === 200) resolve(request.response);
+                    else reject(Error(request.statusText));
+                };
+                request.onerror = function () { reject(Error("Error de red")); };
+                request.send();
+            });
+        }
+
+        function addPhoto(photo) {
+            return new Promise(function (resolve, reject) {
+                const request = new XMLHttpRequest();
+                request.open('POST', api);
+                request.responseType = 'json';
+                request.setRequestHeader('Content-Type', 'application/json');
+                request.onload = function () {
+                    if (request.status === 201) resolve(request.response);
+                    else reject(Error(request.statusText));
+                };
+                request.onerror = function () { reject(Error("Error de red")); };
+                request.send(JSON.stringify(photo));
+            });
+        }
+
+        function modifyPhoto(photo, id) {
+            return new Promise(function (resolve, reject) {
+                const request = new XMLHttpRequest();
+                request.open('PATCH', api + '/' + id);
+                request.responseType = 'json';
+                request.setRequestHeader('Content-Type', 'application/json');
+                request.onload = function () {
+                    if (request.status === 200) resolve(request.response);
+                    else reject(Error(request.statusText));
+                };
+                request.onerror = function () { reject(Error("Error de red")); };
+                request.send(JSON.stringify(photo));
+            });
+        }
+
+        function deletePhotoRequest(id) {
+            return new Promise(function (resolve, reject) {
+                const request = new XMLHttpRequest();
+                request.open('DELETE', api + '/' + id);
+                request.responseType = 'json';
+                request.onload = function () {
+                    if (request.status === 200 || request.status === 204) resolve(request.response);
+                    else reject(Error(request.statusText));
+                };
+                request.onerror = function () { reject(Error("Error de red")); };
+                request.send();
+            });
+        }
+
+        //funciones
+
+        function loadPhotos() {
+            getPhotos()
+                .then(function (photos) {
+                    photos.forEach(newRow);
+                })
+                .catch(function (err) {
+                    alert("Error al cargar");
+                    console.error(err);
+                });
+        }
+
+        function savePhoto() {
+            const albumId = document.getElementById('albumId').value;
+            const title = document.getElementById('title').value;
+            const url = document.getElementById('url').value;
+            const thumbnailUrl = document.getElementById('thumbnailUrl').value;
+
+            if (!albumId || !title || !url || !thumbnailUrl) {
+                alert("Hay celdas vacías, por favor completar");
+                return;
+            }
+
+            const newPhoto = { 
+                albumId: Number(albumId), 
+                title: title, 
+                url: url, 
+                thumbnailUrl: thumbnailUrl 
+            };
+
+            addPhoto(newPhoto)
+                .then(function (photo) {
+                    if (!photo.id) photo.id = 1;
+                    newRow(photo);
+                    clearInputs();
+                })
+                .catch(function (err) {
+                    alert("Error al agregar");
+                    console.error(err);
+                });
+        }
+
+        function editPhoto(photo, button, tr) {
+            if (button.textContent === "Edit") {
+                tr.cells[1].innerHTML = '<input value="' + photo.albumId + '">';
+                tr.cells[2].innerHTML = '<input value="' + photo.title + '">';
+                tr.cells[3].innerHTML = '<input value="' + photo.url + '">';
+                tr.cells[4].innerHTML = '<input value="' + photo.thumbnailUrl + '">';
+                button.textContent = "Save";
+            } else {
+                const newAlbumId = tr.cells[1].querySelector('input').value;
+                const newTitle = tr.cells[2].querySelector('input').value;
+                const newUrl = tr.cells[3].querySelector('input').value;
+                const newThumb = tr.cells[4].querySelector('input').value;
+
+                if (!newAlbumId || !newTitle || !newUrl || !newThumb) {
+                    alert("Hay celdas vacías, por favor completar");
+                    return;
+                }
+
+                const updated = {
+                    id: photo.id,
+                    albumId: Number(newAlbumId),
+                    title: newTitle,
+                    url: newUrl,
+                    thumbnailUrl: newThumb
+                };
+
+                modifyPhoto(updated, photo.id)
+                    .then(function (resp) {
+                        tr.cells[1].textContent = resp.albumId ? resp.albumId : updated.albumId;
+                        tr.cells[2].textContent = resp.title ? resp.title : updated.title;
+                        tr.cells[3].innerHTML = '<a href="' + (resp.url ? resp.url : updated.url) + '" target="_blank">' + (resp.url ? resp.url : updated.url) + '</a>';
+                        tr.cells[4].innerHTML = '<img src="' + (resp.thumbnailUrl ? resp.thumbnailUrl : updated.thumbnailUrl) + '" alt="thumb">';
+                        Object.assign(photo, updated);
+                        button.textContent = "Edit";
+                    })
+                    .catch(function (err) {
+                        alert("Error al modificar");
+                        console.error(err);
+                    });
+            }
+        }
+
+        function removePhoto(photo, tr) {
+            deletePhotoRequest(photo.id)
+                .then(function () { tr.remove(); })
+                .catch(function (err) {
+                    alert("Error al eliminar");
+                    console.error(err);
+                });
+        }
+
+
+        function newRow(photo) {
+            const tbody = document.querySelector('tbody');
+            const tr = tbody.insertRow();
+
+            tr.insertCell().textContent = photo.id;
+            tr.insertCell().textContent = photo.albumId;
+            tr.insertCell().textContent = photo.title;
+            tr.insertCell().innerHTML = '<a href="' + photo.url + '" target="_blank">' + photo.url + '</a>';
+            tr.insertCell().innerHTML = '<img src="' + photo.thumbnailUrl + '" alt="thumb">';
+
+            const editCell = tr.insertCell();
+            const editBtn = document.createElement('button');
+            editBtn.textContent = "Edit";
+            editBtn.onclick = function () { editPhoto(photo, editBtn, tr); };
+            editCell.appendChild(editBtn);
+
+            const delCell = tr.insertCell();
+            const delBtn = document.createElement('button');
+            delBtn.textContent = "Delete";
+            delBtn.onclick = function () { removePhoto(photo, tr); };
+            delCell.appendChild(delBtn);
+        }
+
+        function clearInputs() {
+            document.getElementById('albumId').value = "";
+            document.getElementById('title').value = "";
+            document.getElementById('url').value = "";
+            document.getElementById('thumbnailUrl').value = "";
+        }
+    </script>
+</body>
+
+</html>
